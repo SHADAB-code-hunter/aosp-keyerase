@@ -1,0 +1,54 @@
+# ==========================================
+# Build Configuration (Android.bp)
+# ==========================================
+# system/security/keyerase/daemon/Android.bp
+
+cc_binary {
+    name: "keyerase_daemon",
+
+    srcs: [
+        "KeyEraseDaemon.cpp",
+        "EventListener.cpp",
+        "SecureEraseCoordinator.cpp",
+    ],
+
+    shared_libs: [
+        "libbase",
+        "liblog",
+        "libutils",
+        "libbinder",
+        "libcutils",
+        "libhidlbase",
+        "android.system.keystore2-V3-ndk",
+        "android.os.IVold-ndk",
+    ],
+
+    static_libs: [
+        "libkeyerase_aidl",
+    ],
+
+    init_rc: ["keyerase.rc"],
+
+    cflags: [
+        "-Wall",
+        "-Werror",
+        "-Wextra",
+        "-DLOG_TAG=\"KeyEraseDaemon\"",
+    ],
+
+    system_ext_specific: true,
+}
+
+# Check dead state helper
+cc_binary {
+    name: "keyerase_check_dead",
+
+    srcs: ["check_dead.cpp"],
+
+    shared_libs: [
+        "libbase",
+        "liblog",
+    ],
+
+    cflags: ["-Wall", "-Werror"],
+}
