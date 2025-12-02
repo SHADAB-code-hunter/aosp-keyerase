@@ -1,0 +1,15 @@
+# ============================================
+# vold.te - Allow vold to be called by keyerase
+# ============================================
+# Add to system/vold/sepolicy/vold.te:
+
+allow vold keyerase_daemon:binder { call transfer };
+allow vold keyerase_daemon:fd use;
+
+# Allow vold to destroy keys
+allow vold fscrypt_keyring:key { search write };
+allow vold kernel:key { search write };
+
+# Allow vold to delete key files
+allow vold user_data_file:file unlink;
+allow vold system_data_file:file unlink;

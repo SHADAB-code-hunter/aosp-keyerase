@@ -1,0 +1,7 @@
+# ============================================
+# Property contexts
+# ============================================
+# Add to system/sepolicy/private/property_contexts:
+
+persist.security.keyerase    u:object_r:persist_security_prop:s0
+persist.security.emergency_erase    u:object_r:persist_security_prop:s0

@@ -1,0 +1,4 @@
+# ============================================
+# file_contexts - Label the daemon binary
+# ============================================
+/system/bin/keyerase_daemon    u:object_r:keyerase_daemon_exec:s0

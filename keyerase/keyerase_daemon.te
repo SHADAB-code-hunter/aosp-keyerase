@@ -1,22 +1,3 @@
-# system/security/keyerase/sepolicy/keyerase_daemon.te
-
-# Define the keyerase_daemon domain
-type keyerase_daemon, domain, coredomain;
-type keyerase_daemon_exec, exec_type, file_type, system_file_type;
-
-# Entry point
-init_daemon_domain(keyerase_daemon)
-
-# Allow reading input devices
-allow keyerase_daemon input_device:dir r_dir_perms;
-allow keyerase_daemon input_device:chr_file rw_file_perms;
-
-# Allow input device ioctls
-allowxperm keyerase_daemon input_device:chr_file ioctl {
-    EVIOCGBIT
-    EVIOCGKEY
-};
-
 # Allow binder communication
 binder_use(keyerase_daemon)
 binder_call(keyerase_daemon, vold)
@@ -49,50 +30,6 @@ allow keyerase_daemon kernel:system { reboot halt };
 neverallow keyerase_daemon { domain -keyerase_daemon }:tcp_socket *;
 neverallow keyerase_daemon { domain -keyerase_daemon }:udp_socket *;
 
-# ============================================
-# file_contexts - Label the daemon binary
-# ============================================
-/system/bin/keyerase_daemon    u:object_r:keyerase_daemon_exec:s0
-
-# ============================================
-# service_contexts - Label the binder service
-# ============================================
-android.security.keyerase.IKeyEraseService    u:object_r:keyerase_service:s0
-
-# ============================================
-# vold.te - Allow vold to be called by keyerase
-# ============================================
-# Add to system/vold/sepolicy/vold.te:
-
-allow vold keyerase_daemon:binder { call transfer };
-allow vold keyerase_daemon:fd use;
-
-# Allow vold to destroy keys
-allow vold fscrypt_keyring:key { search write };
-allow vold kernel:key { search write };
-
-# Allow vold to delete key files
-allow vold user_data_file:file unlink;
-allow vold system_data_file:file unlink;
-
-# ============================================
-# keystore.te - Allow keystore to be called
-# ============================================
-# Add to system/security/keystore2/sepolicy/keystore.te:
-
-allow keystore keyerase_daemon:binder { call transfer };
-allow keystore keyerase_daemon:fd use;
-
-# Allow keystore to perform emergency deletion
-allow keystore keystore2_key:key { write };
-
-# ============================================
-# Property contexts
-# ============================================
-# Add to system/sepolicy/private/property_contexts:
-
-persist.security.keyerase    u:object_r:persist_security_prop:s0
-persist.security.emergency_erase    u:object_r:persist_security_prop:s0
 
 # ============================================
 # Additional neverallow rules (security hardening)

@@ -1,0 +1,18 @@
+# system/security/keyerase/sepolicy/keyerase_daemon.te
+
+# Define the keyerase_daemon domain
+type keyerase_daemon, domain, coredomain;
+type keyerase_daemon_exec, exec_type, file_type, system_file_type;
+
+# Entry point
+init_daemon_domain(keyerase_daemon)
+
+# Allow reading input devices
+allow keyerase_daemon input_device:dir r_dir_perms;
+allow keyerase_daemon input_device:chr_file rw_file_perms;
+
+# Allow input device ioctls
+allowxperm keyerase_daemon input_device:chr_file ioctl {
+    EVIOCGBIT
+    EVIOCGKEY
+};

@@ -1,0 +1,4 @@
+# ============================================
+# service_contexts - Label the binder service
+# ============================================
+android.security.keyerase.IKeyEraseService    u:object_r:keyerase_service:s0
