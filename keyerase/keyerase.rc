@@ -1,0 +1,137 @@
+# system/security/keyerase/daemon/keyerase.rc
+
+# Emergency Key Erase Daemon
+service keyerase_daemon /system/bin/keyerase_daemon
+    class main
+    user system
+    group system input
+    capabilities KILL SYS_BOOT
+    seclabel u:r:keyerase_daemon:s0
+    disabled
+    oneshot
+    
+    # Critical: do not restart on crash to prevent abuse
+    # If daemon crashes, emergency erase is disabled until reboot
+    critical
+
+# Enable the daemon on first boot after provisioning
+on property:persist.security.keyerase.enabled=1
+    start keyerase_daemon
+
+# Check for dead state on boot
+on early-boot
+    # Check if device was emergency erased
+    exec_start check_keyerase_state
+
+service check_keyerase_state /system/bin/keyerase_check_dead
+    user root
+    group root
+    seclabel u:r:keyerase_daemon:s0
+    disabled
+    oneshot
+
+# If device is dead, halt boot process
+on property:persist.security.keyerase=complete
+    # Log to kernel log
+    exec - root root -- /system/bin/log -t keyerase "DEVICE IS DEAD - HALTING BOOT"
+    
+    # Display message if possible (requires framebuffer access)
+    # exec - root root -- /system/bin/display_dead_message
+    
+    # Reboot to bootloader (allows recovery reflash)
+    reboot bootloader
+    
+# Alternative: completely halt system
+on property:persist.security.keyerase.action=halt
+    exec - root root -- /system/bin/log -t keyerase "HALTING SYSTEM"
+    exec - root root -- /system/bin/reboot -p
+
+# ==========================================
+# Build Configuration (Android.bp)
+# ==========================================
+# system/security/keyerase/daemon/Android.bp
+
+cc_binary {
+    name: "keyerase_daemon",
+    
+    srcs: [
+        "KeyEraseDaemon.cpp",
+        "EventListener.cpp",
+        "SecureEraseCoordinator.cpp",
+    ],
+    
+    shared_libs: [
+        "libbase",
+        "liblog",
+        "libutils",
+        "libbinder",
+        "libcutils",
+        "libhidlbase",
+        "android.system.keystore2-V3-ndk",
+        "android.os.IVold-ndk",
+    ],
+    
+    static_libs: [
+        "libkeyerase_aidl",
+    ],
+    
+    init_rc: ["keyerase.rc"],
+    
+    cflags: [
+        "-Wall",
+        "-Werror",
+        "-Wextra",
+        "-DLOG_TAG=\"KeyEraseDaemon\"",
+    ],
+    
+    system_ext_specific: true,
+}
+
+# Check dead state helper
+cc_binary {
+    name: "keyerase_check_dead",
+    
+    srcs: ["check_dead.cpp"],
+    
+    shared_libs: [
+        "libbase",
+        "liblog",
+    ],
+    
+    cflags: ["-Wall", "-Werror"],
+}
+
+# ==========================================
+# Dead State Checker
+# ==========================================
+# system/security/keyerase/daemon/check_dead.cpp
+
+#include <android-base/file.h>
+#include <android-base/logging.h>
+#include <android-base/properties.h>
+#include <sys/stat.h>
+
+int main() {
+    // Check for dead state marker
+    struct stat st;
+    bool is_dead = (stat("/metadata/vold/keyerase_complete", &st) == 0) ||
+                   (stat("/metadata/keystore/emergency_erased", &st) == 0);
+    
+    if (is_dead) {
+        LOG(FATAL) << "DEVICE HAS BEEN EMERGENCY ERASED";
+        
+        // Set property to trigger halt
+        android::base::SetProperty("persist.security.keyerase", "complete");
+        
+        // Write to kernel log (survives logcat clear)
+        FILE* kmsg = fopen("/dev/kmsg", "w");
+        if (kmsg) {
+            fprintf(kmsg, "<0>keyerase: DEVICE IS DEAD - KEYS DESTROYED\n");
+            fclose(kmsg);
+        }
+        
+        return 1;
+    }
+    
+    return 0;
+}

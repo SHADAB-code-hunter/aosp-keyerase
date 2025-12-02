@@ -1,0 +1,109 @@
+# system/security/keyerase/sepolicy/keyerase_daemon.te
+
+# Define the keyerase_daemon domain
+type keyerase_daemon, domain, coredomain;
+type keyerase_daemon_exec, exec_type, file_type, system_file_type;
+
+# Entry point
+init_daemon_domain(keyerase_daemon)
+
+# Allow reading input devices
+allow keyerase_daemon input_device:dir r_dir_perms;
+allow keyerase_daemon input_device:chr_file rw_file_perms;
+
+# Allow input device ioctls
+allowxperm keyerase_daemon input_device:chr_file ioctl {
+    EVIOCGBIT
+    EVIOCGKEY
+};
+
+# Allow binder communication
+binder_use(keyerase_daemon)
+binder_call(keyerase_daemon, vold)
+binder_call(keyerase_daemon, keystore)
+binder_call(keyerase_daemon, system_server)
+
+# Allow finding services
+allow keyerase_daemon vold_service:service_manager find;
+allow keyerase_daemon keystore_service:service_manager find;
+allow keyerase_daemon system_server_service:service_manager find;
+
+# Allow writing dead state marker
+allow keyerase_daemon metadata_file:dir create_dir_perms;
+allow keyerase_daemon metadata_file:file create_file_perms;
+
+# Allow setting system properties
+set_prop(keyerase_daemon, system_prop)
+set_prop(keyerase_daemon, persist_security_prop)
+
+# Allow logging
+allow keyerase_daemon kernel:system syslog_read;
+
+# Allow killing processes (to terminate user sessions)
+allow keyerase_daemon domain:process { signal sigkill };
+
+# Allow reboot capability
+allow keyerase_daemon kernel:system { reboot halt };
+
+# Deny network access (defense in depth)
+neverallow keyerase_daemon { domain -keyerase_daemon }:tcp_socket *;
+neverallow keyerase_daemon { domain -keyerase_daemon }:udp_socket *;
+
+# ============================================
+# file_contexts - Label the daemon binary
+# ============================================
+/system/bin/keyerase_daemon    u:object_r:keyerase_daemon_exec:s0
+
+# ============================================
+# service_contexts - Label the binder service
+# ============================================
+android.security.keyerase.IKeyEraseService    u:object_r:keyerase_service:s0
+
+# ============================================
+# vold.te - Allow vold to be called by keyerase
+# ============================================
+# Add to system/vold/sepolicy/vold.te:
+
+allow vold keyerase_daemon:binder { call transfer };
+allow vold keyerase_daemon:fd use;
+
+# Allow vold to destroy keys
+allow vold fscrypt_keyring:key { search write };
+allow vold kernel:key { search write };
+
+# Allow vold to delete key files
+allow vold user_data_file:file unlink;
+allow vold system_data_file:file unlink;
+
+# ============================================
+# keystore.te - Allow keystore to be called
+# ============================================
+# Add to system/security/keystore2/sepolicy/keystore.te:
+
+allow keystore keyerase_daemon:binder { call transfer };
+allow keystore keyerase_daemon:fd use;
+
+# Allow keystore to perform emergency deletion
+allow keystore keystore2_key:key { write };
+
+# ============================================
+# Property contexts
+# ============================================
+# Add to system/sepolicy/private/property_contexts:
+
+persist.security.keyerase    u:object_r:persist_security_prop:s0
+persist.security.emergency_erase    u:object_r:persist_security_prop:s0
+
+# ============================================
+# Additional neverallow rules (security hardening)
+# ============================================
+
+# Keyerase daemon cannot read sensitive data
+neverallow keyerase_daemon system_data_file:dir ~{ getattr search };
+neverallow keyerase_daemon system_data_file:file ~{ getattr read };
+
+# Keyerase daemon cannot execute other binaries
+neverallow keyerase_daemon { file_type -keyerase_daemon_exec }:file execute;
+
+# Only keyerase_daemon can trigger emergency erase
+neverallow { domain -keyerase_daemon -init } persist_security_prop:property_service set;
